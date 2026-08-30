@@ -133,6 +133,13 @@ class Storage extends AbstractStorage implements TrashInterface
 			throw new WebDAV_Exception('File name is too short', 400);
 		}
 
+		// Names ending in .part are reserved for upload staging files
+		// (see put()), so clients must not create them. The check is
+		// case-insensitive because the staging suffix is, too.
+		if (str_ends_with(strtolower($name), '.part')) {
+			throw new WebDAV_Exception('File names ending in .part are reserved', 400);
+		}
+
 		foreach (self::FORBIDDEN_CHARACTERS as $char) {
 			if (strpos($name, $char) !== false) {
 				throw new WebDAV_Exception('Forbidden character in filename: ' . $char, 400);
@@ -190,6 +197,11 @@ class Storage extends AbstractStorage implements TrashInterface
 
 		while ($file = $dir->read()) {
 			if ($file === '.' || $file === '..') {
+				continue;
+			}
+
+			// Don't expose upload staging files (see put())
+			if (str_ends_with(strtolower($file), '.part')) {
 				continue;
 			}
 
@@ -556,9 +568,17 @@ class Storage extends AbstractStorage implements TrashInterface
 			throw new WebDAV_Exception('Your quota is exhausted', 507);
 		}
 
-		$tmp_file = $parent . '/.' . sha1($target) . '.part';
+		// Stage the upload next to its target (same filesystem, so the
+		// final rename() is atomic) under a hidden, unguessable name.
+		// Exclusive creation ('x') plus a random suffix keeps concurrent
+		// uploads to the same target from truncating each other's
+		// staging file.
+		$out = false;
 
-		$out = @fopen($tmp_file, 'w');
+		for ($attempt = 0; $attempt < 10 && !$out; $attempt++) {
+			$tmp_file = $parent . '/.' . sha1($target) . '-' . bin2hex(random_bytes(8)) . '.part';
+			$out = @fopen($tmp_file, 'wx');
+		}
 
 		if (!$out) {
 			throw new \RuntimeException('Cannot write to temporary file: ' . $tmp_file);
@@ -798,6 +818,12 @@ class Storage extends AbstractStorage implements TrashInterface
 
 			if ($filter !== null
 				&& $filter !== $f->getFileName()) {
+				continue;
+			}
+
+			// Never index upload staging files: they are transient and
+			// must not be counted (eg. by quota) or listed
+			if (str_ends_with(strtolower($f->getFileName()), '.part')) {
 				continue;
 			}
 
@@ -1078,6 +1104,11 @@ class Storage extends AbstractStorage implements TrashInterface
 		}
 
 		foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS)) as $f) {
+			// Skip upload staging files (see put()) when measuring quota
+			if (str_ends_with(strtolower($f->getFilename()), '.part')) {
+				continue;
+			}
+
 			$size = self::getFileSize($f->getRealPath());
 			$total = self::addNumbersSafe($total, $size);
 		}
