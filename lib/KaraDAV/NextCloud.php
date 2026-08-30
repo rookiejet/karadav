@@ -287,7 +287,7 @@ class NextCloud extends WebDAV_NextCloud implements SharesInterface
 	public function serveThumbnail(string $uri, int $width, int $height, bool $crop = false, bool $preview = false): void
 	{
 		if (!ENABLE_THUMBNAILS_OK
-			|| !preg_match('/\.(?:jpe?g|gif|png|webp)$/', $uri)) {
+			|| !preg_match('/\.(?:jpe?g|gif|png|webp|heic|heif|avif)$/i', $uri)) {
 			http_response_code(404);
 			return;
 		}
@@ -320,7 +320,9 @@ class NextCloud extends WebDAV_NextCloud implements SharesInterface
 			$this->server->log('NC Creating thumbnail (%d): %s', $size, basename($cache_path));
 			try {
 				$i = new Image;
-				$i->openFromBlob($this->storage->fetch($uri));
+				// Open from disk: avoids loading the compressed file into
+				// a string first (the decoded image still lives in memory)
+				$i->openFromPath($this->storage->getPath($uri));
 
 				if ($size === 150) {
 					$i->cropResize($size);
