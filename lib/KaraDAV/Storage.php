@@ -1258,7 +1258,17 @@ class Storage extends AbstractStorage implements TrashInterface
 
 		$token_decode = WOPI::base64_decode_url_safe($token);
 
-		list($user_hmac, $random, $ttl, $login) = explode('_', $token_decode);
+		// Tokens are "<hmac>_<random>_<ttl>_<login>"; split into at most
+		// four parts so logins containing '_' survive intact
+		$parts = explode('_', $token_decode, 4);
+
+		// A malformed token (for example an OnlyOffice JWT sent as
+		// Authorization: Bearer) must be rejected like any other invalid token
+		if (4 !== count($parts)) {
+			return null;
+		}
+
+		list($user_hmac, $random, $ttl, $login) = $parts;
 		$ttl = (int) $ttl;
 
 		if ($ttl < time()) {
