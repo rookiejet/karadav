@@ -1414,7 +1414,18 @@ class Server
 			$this->log('=> %d', http_response_code());
 
 			if (null !== $out) {
-				$this->log('=> %s', $out);
+				// Don't log large response bodies: formatting the copy
+				// made for the log message can exhaust the memory limit.
+				// (The body itself is already in memory; this only
+				// avoids duplicating it for the log.)
+				$size = strlen($out);
+
+				if ($size < (1 << 20)) {
+					$this->log('=> %s', $out);
+				}
+				else {
+					$this->log('=> %d bytes (response body not logged)', $size);
+				}
 			}
 
 			echo $out;
