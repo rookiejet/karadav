@@ -74,7 +74,20 @@ class LDAP
 	public function checkPassword(string $login, string $password): bool
 	{
 		$this->connect();
-		$ok = ldap_bind($this->ldap, sprintf(LDAP_LOGIN, $login), $password);
-		return (bool) $ok;
+
+		// A rejected bind raises a PHP warning, which the global error
+		// handler escalates to an ErrorException. Suppress the warning
+		// so a wrong password is reported as a plain authentication
+		// failure (false) instead of bubbling up as an unhandled error;
+		// callers such as NextCloud::auth() may still try other
+		// credential types (eg. app passwords) afterwards.
+		try {
+			return (bool) @ldap_bind($this->ldap, sprintf(LDAP_LOGIN, $login), $password);
+		}
+		catch (\ErrorException $e) {
+			// Suppression was not honoured by the error handler: treat
+			// the escalated warning as the authentication failure it is
+			return false;
+		}
 	}
 }
