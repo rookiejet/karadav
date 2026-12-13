@@ -7,6 +7,13 @@ deps: js-deps php-deps
 
 js-deps:
 	curl -s https://fossil.kd2.org/webdav-manager/doc/dev/browser.min.js > www/browser.min.js
+	# Local fix, re-applied after every download: upstream passes a
+	# pre-encoded WOPISrc into URLSearchParams, which encodes it a
+	# second time, and the editing server then refuses the destination.
+	# Strip the manual encodeURIComponent around WOPISrc. Remove this
+	# once upstream fixes webdav-manager.
+	perl -pi -e 's/(WOPISrc:)encodeURIComponent\(([^()]*)\)/$$1$$2/' www/browser.min.js
+	@grep -q 'WOPISrc:encodeURIComponent' www/browser.min.js && echo "warning: WOPISrc double-encoding fix did not match; check www/browser.min.js" >&2 || true
 
 php-deps:
 	for i in $$(find lib/KD2 -type f | sort); do \
