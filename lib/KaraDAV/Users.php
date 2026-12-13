@@ -106,6 +106,19 @@ class Users
 			return null;
 		}
 
+		// App passwords are "<token>:<secret>". Try them before probing LDAP
+		// (or the auth callback): a valid app password can never pass a
+		// directory bind, and without this the plain WebDAV path (which
+		// only calls login()) could never use one. Matching shapes still
+		// fall through to the regular login below if the secret does not
+		// verify. appSessionLogin() looks the token up on its own, so
+		// only accept its result when it belongs to the requested login.
+		if (preg_match('/^[A-Za-z0-9]{16}:[A-Za-z0-9]{16}$/', $password)
+			&& ($user = $this->appSessionLogin($login, $password))
+			&& $user->login === $login) {
+			return $user;
+		}
+
 		$ldap_enabled = LDAP::enabled();
 
 		// Remote login
