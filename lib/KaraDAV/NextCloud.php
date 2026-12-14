@@ -281,7 +281,10 @@ class NextCloud extends WebDAV_NextCloud implements SharesInterface
 			return;
 		}
 
-		$this->serveThumbnail($uri, $w, $h, false, true);
+		// $_GET values are strings; serveThumbnail() is int-typed and
+		// strict_types is on, so cast here (missing params become 0,
+		// which selects the smallest thumbnail size downstream)
+		$this->serveThumbnail($uri, (int) $w, (int) $h, false, true);
 	}
 
 	public function serveThumbnail(string $uri, int $width, int $height, bool $crop = false, bool $preview = false): void
